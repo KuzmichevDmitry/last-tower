@@ -1,4 +1,4 @@
-const CACHE = 'last-tower-v33';
+const CACHE = 'last-tower-v36';
 const SCOPE = self.registration.scope;
 const ASSETS = [
   SCOPE,
@@ -64,4 +64,3 @@ self.addEventListener('fetch', (event) => {
     })
   );
 });
-

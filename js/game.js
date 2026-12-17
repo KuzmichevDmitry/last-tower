@@ -255,8 +255,14 @@
   const ABILITY_DEFS = {
     nova: { max: 14 },
     frost: { max: 19 },
-    repair: { max: 28 }
+    repair: { max: 28 },
+    teslaBolt: { max: 11 },
+    teslaStorm: { max: 18 },
+    teslaBall: { max: 30 }
   };
+
+  const STANDARD_ABILITY_SLOTS = Object.freeze(['nova', 'frost', 'repair']);
+  const TESLA_ABILITY_SLOTS = Object.freeze(['teslaBolt', 'teslaStorm', 'teslaBall']);
 
   const MODE_DEFS = {
     easy: {
@@ -308,6 +314,17 @@
       unlockCost: 500,
       levels: TOWER_LEVELS,
       desc: 'Пять типов защитников и все три способности: «Импульс», «Оковы» и «Починка».'
+    },
+    tesla: {
+      id: 'tesla',
+      name: 'Тесла',
+      shortName: 'Тесла',
+      slots: 5,
+      unlockCost: 750,
+      levels: TOWER_LEVELS,
+      passive: 'Цепная молния: бьёт ближайшего врага и перескакивает ещё на двух рядом.',
+      unlockDesc: 'Цепная молния, «Разряд», «Шторм» и «Сфера».',
+      desc: 'Пассивно бьёт цепной молнией. «Разряд» — сильный удар по одной цели, «Шторм» — три случайные молнии с замедлением, «Сфера» — шаровая молния со взрывом.'
     }
   });
 
@@ -922,6 +939,18 @@
       return result;
     },
 
+    async ownerAddMoney(amount) {
+      const result = await this.request('/rest/v1/rpc/owner_add_money', {
+        method: 'POST',
+        body: { p_amount: Math.floor(Number(amount)) }
+      });
+      const money = Number(result?.money);
+      if (!result || !Number.isFinite(money)) {
+        throw new Error('Сервер не подтвердил начисление.');
+      }
+      return { ...result, money };
+    },
+
     async submitScore(mode, wave, score) {
       await this.request('/rest/v1/rpc/submit_score', {
         method: 'POST',
@@ -1352,14 +1381,20 @@
     const data = parsed && typeof parsed === 'object' ? parsed : {};
     const levels = {
       start: clampTowerLevel(data.levels && data.levels.start !== undefined ? data.levels.start : legacyLevel),
-      final: clampTowerLevel(data.levels && data.levels.final)
+      final: clampTowerLevel(data.levels && data.levels.final),
+      tesla: clampTowerLevel(data.levels && data.levels.tesla)
     };
     const owned = ['start'];
-    if (Array.isArray(data.owned) && data.owned.includes('final')) owned.push('final');
-    const active = data.active === 'final' && owned.includes('final') ? 'final' : 'start';
+    if (Array.isArray(data.owned)) {
+      for (const towerId of ['final', 'tesla']) {
+        if (data.owned.includes(towerId)) owned.push(towerId);
+      }
+    }
+    const active = ['final', 'tesla'].includes(data.active) && owned.includes(data.active) ? data.active : 'start';
     const loadouts = {
       start: sanitizeLoadout(data.loadouts && data.loadouts.start, TOWER_SPECS.start.slots, BASE_DEFENDERS),
-      final: sanitizeLoadout(data.loadouts && data.loadouts.final, TOWER_SPECS.final.slots, BASE_DEFENDERS)
+      final: sanitizeLoadout(data.loadouts && data.loadouts.final, TOWER_SPECS.final.slots, BASE_DEFENDERS),
+      tesla: sanitizeLoadout(data.loadouts && data.loadouts.tesla, TOWER_SPECS.tesla.slots, BASE_DEFENDERS)
     };
     return { active, owned, levels, loadouts };
   }
@@ -1371,7 +1406,8 @@
       levels: { ...G.towerLevels },
       loadouts: {
         start: [...(G.towerLoadouts.start || [])],
-        final: [...(G.towerLoadouts.final || [])]
+        final: [...(G.towerLoadouts.final || [])],
+        tesla: [...(G.towerLoadouts.tesla || [])]
       }
     }));
   }
@@ -1838,6 +1874,9 @@
     abilityNova: $('abilityNova'),
     abilityFrost: $('abilityFrost'),
     abilityRepair: $('abilityRepair'),
+    abilityTeslaBolt: $('abilityTeslaBolt'),
+    abilityTeslaStorm: $('abilityTeslaStorm'),
+    abilityTeslaBall: $('abilityTeslaBall'),
 
     menu: $('menu'),
     bestBadge: $('bestBadge'),
@@ -1887,6 +1926,10 @@
     accountStatTower: $('accountStatTower'),
     accountStatAch: $('accountStatAch'),
     accountProfileNote: $('accountProfileNote'),
+    accountOwnerPanel: $('accountOwnerPanel'),
+    ownerGrantAmount: $('ownerGrantAmount'),
+    ownerGrantBtn: $('ownerGrantBtn'),
+    ownerGrantStatus: $('ownerGrantStatus'),
     accountLogoutBtn: $('accountLogoutBtn'),
     accountDeleteBtn: $('accountDeleteBtn'),
     defLimitGod: $('defLimitGod'),
@@ -1994,6 +2037,8 @@
     invTowerSlots: $('invTowerSlots'),
     invTowerUnlock: $('invTowerUnlock'),
     invTowerUnlockBtn: $('invTowerUnlockBtn'),
+    invTowerUnlockTitle: $('invTowerUnlockTitle'),
+    invTowerUnlockText: $('invTowerUnlockText'),
     invTowerTag: $('invTowerTag'),
     invTowerHp: $('invTowerHp'),
     invTowerPower: $('invTowerPower'),
@@ -2050,7 +2095,8 @@
     towerLevels: { ...initialTowerState.levels },
     towerLoadouts: {
       start: [...initialTowerState.loadouts.start],
-      final: [...initialTowerState.loadouts.final]
+      final: [...initialTowerState.loadouts.final],
+      tesla: [...initialTowerState.loadouts.tesla]
     },
     towerLevel: initialTowerState.levels[initialTowerState.active],
     wave: 0,
@@ -2073,6 +2119,7 @@
     enemies: [],
     defenders: [],
     projectiles: [],
+    teslaBalls: [],
     particles: [],
     rings: [],
     beams: [],
@@ -2120,7 +2167,10 @@
     abilities: {
       nova: { cd: 0, max: ABILITY_DEFS.nova.max },
       frost: { cd: 0, max: ABILITY_DEFS.frost.max },
-      repair: { cd: 0, max: ABILITY_DEFS.repair.max }
+      repair: { cd: 0, max: ABILITY_DEFS.repair.max },
+      teslaBolt: { cd: 0, max: ABILITY_DEFS.teslaBolt.max },
+      teslaStorm: { cd: 0, max: ABILITY_DEFS.teslaStorm.max },
+      teslaBall: { cd: 0, max: ABILITY_DEFS.teslaBall.max }
     },
 
     manualCd: 0,
@@ -2321,6 +2371,7 @@
       e.radius = e.base.radius * layout.scale;
     });
     G.projectiles.forEach(mapProjectile);
+    G.teslaBalls.forEach(mapPoint);
     G.particles.forEach(mapPoint);
     G.rings.forEach(mapPoint);
     G.beams.forEach((b) => b.points.forEach(mapPoint));
@@ -2357,6 +2408,7 @@
     G.enemies = [];
     G.defenders = [];
     G.projectiles = [];
+    G.teslaBalls = [];
     G.particles = [];
     G.rings = [];
     G.beams = [];
@@ -2370,7 +2422,10 @@
     G.abilities = {
       nova: { cd: 0, max: ABILITY_DEFS.nova.max },
       frost: { cd: 0, max: ABILITY_DEFS.frost.max },
-      repair: { cd: 0, max: ABILITY_DEFS.repair.max }
+      repair: { cd: 0, max: ABILITY_DEFS.repair.max },
+      teslaBolt: { cd: 0, max: ABILITY_DEFS.teslaBolt.max },
+      teslaStorm: { cd: 0, max: ABILITY_DEFS.teslaStorm.max },
+      teslaBall: { cd: 0, max: ABILITY_DEFS.teslaBall.max }
     };
 
     G.manualCd = 0;
@@ -2434,7 +2489,18 @@
     return towerSpec(towerId).slots;
   }
 
+  function abilitySlots(towerId = G.towerId) {
+    return towerId === 'tesla' ? TESLA_ABILITY_SLOTS : STANDARD_ABILITY_SLOTS;
+  }
+
   function towerAbilities(towerId = G.towerId) {
+    if (towerId === 'tesla') {
+      const level = towerLevelFor(towerId);
+      const abilities = ['teslaBolt'];
+      if (level >= 2) abilities.push('teslaStorm');
+      if (level >= 4) abilities.push('teslaBall');
+      return abilities;
+    }
     if (towerId === 'final') return ['nova', 'frost', 'repair'];
     const abilities = ['repair'];
     if (towerLevelFor(towerId) >= MAX_TOWER_LEVEL) abilities.unshift('nova');
@@ -3098,6 +3164,7 @@
     updateEnemies(dt);
     updateDefenders(dt);
     updateTower(dt);
+    updateTeslaBalls(dt);
     updateProjectiles(dt);
 
     G.enemies = G.enemies.filter((e) => !e.dead);
@@ -3986,13 +4053,28 @@
       return;
     }
 
-    G.towerCd = 1.02;
-    const damage = (8 + G.wave * 0.75) * towerStats().power;
+    const isTesla = G.towerId === 'tesla';
+    G.towerCd = isTesla ? 0.92 : 1.02;
+    const power = towerStats().power;
+    const damage = (isTesla ? 9 + G.wave * 0.85 : 8 + G.wave * 0.75) * power;
     const origin = towerMuzzle();
     const points = lightningPath(origin.x, origin.y, target.x, target.y, 8, 7);
-    addBeam(points, '#8df7ff', 0.18, 2.2);
-    damageEnemy(target, damage, { text: false, color: '#bffaff' });
-    burst(target.x, target.y, '#9ff8ff', 4, 30, 0.3);
+    addBeam(points, isTesla ? '#d8c7ff' : '#8df7ff', 0.18, isTesla ? 3 : 2.2);
+    damageEnemy(target, damage, { text: false, color: isTesla ? '#e2d6ff' : '#bffaff' });
+    burst(target.x, target.y, isTesla ? '#d8c7ff' : '#9ff8ff', 4, 30, 0.3);
+
+    if (isTesla) {
+      const chained = G.enemies
+        .filter((e) => !e.dead && e !== target && dist(target.x, target.y, e.x, e.y) <= 112 * layout.scale)
+        .sort((a, b) => dist(target.x, target.y, a.x, a.y) - dist(target.x, target.y, b.x, b.y))
+        .slice(0, 2);
+      chained.forEach((enemy, index) => {
+        const falloff = index === 0 ? 0.62 : 0.4;
+        addBeam(lightningPath(target.x, target.y, enemy.x, enemy.y, 7, 6), '#b9a4ff', 0.16, 2.1);
+        addRing(enemy.x, enemy.y, 1, 22, '#b9a4ff', 0.28, 1.6);
+        damageEnemy(enemy, damage * falloff, { text: false, color: '#d8c7ff' });
+      });
+    }
     Sound.zap();
   }
 
@@ -4001,6 +4083,73 @@
       x: layout.cx,
       y: layout.cy - 51 * layout.scale
     };
+  }
+
+  function updateTeslaBalls(dt) {
+    if (!G.teslaBalls.length) return;
+    const maxRadius = layout.r * 0.82;
+    for (const ball of G.teslaBalls) {
+      if (ball.dead) continue;
+      ball.life -= dt;
+      ball.x += ball.vx * dt;
+      ball.y += ball.vy * dt;
+
+      const dx = ball.x - layout.cx;
+      const dy = ball.y - layout.cy;
+      const distance = Math.hypot(dx, dy);
+      if (distance > maxRadius) {
+        const nx = dx / (distance || 1);
+        const ny = dy / (distance || 1);
+        const dot = ball.vx * nx + ball.vy * ny;
+        ball.vx -= 2 * dot * nx;
+        ball.vy -= 2 * dot * ny;
+        ball.x = layout.cx + nx * maxRadius;
+        ball.y = layout.cy + ny * maxRadius;
+      }
+
+      ball.shootTimer -= dt;
+      if (ball.shootTimer <= 0) {
+        let target = null;
+        let best = 260;
+        for (const e of G.enemies) {
+          if (e.dead) continue;
+          const d = dist(ball.x, ball.y, e.x, e.y);
+          if (d < best) {
+            best = d;
+            target = e;
+          }
+        }
+        ball.shootTimer = ball.shootInterval;
+        if (target) {
+          addBeam(lightningPath(ball.x, ball.y, target.x, target.y, 7, 7), '#d8c7ff', 0.18, 2.2);
+          damageEnemy(target, (10 + G.wave * 1.4) * ball.power, { text: false, color: '#d8c7ff' });
+          burst(target.x, target.y, '#d8c7ff', 5, 35, 0.28);
+        }
+      }
+
+      if (ball.life <= 0) {
+        ball.dead = true;
+        const radius = 110 * layout.scale;
+        addRing(ball.x, ball.y, 8, radius, '#d8c7ff', 0.8, 4);
+        addRing(ball.x, ball.y, 2, radius * 0.65, '#ffffff', 0.5, 2);
+        burst(ball.x, ball.y, '#eadfff', 40, 160, 0.9);
+        G.flash = 0.12;
+        G.flashColor = '#d8c7ff';
+        G.shake = Math.max(G.shake, 8);
+        for (const e of G.enemies) {
+          if (e.dead) continue;
+          if (dist(ball.x, ball.y, e.x, e.y) <= radius + e.radius) {
+            damageEnemy(e, (52 + G.wave * 5.5) * ball.power, {
+              text: true,
+              color: '#eee6ff',
+              big: true
+            });
+          }
+        }
+        Sound.boom();
+      }
+    }
+    G.teslaBalls = G.teslaBalls.filter((ball) => !ball.dead);
   }
 
   function damageTower(amount) {
@@ -4219,11 +4368,24 @@
 
   function useAbility(kind) {
     if (G.state !== 'prep' && G.state !== 'combat') return;
+    const abilityNames = {
+      nova: 'Импульс',
+      frost: 'Оковы',
+      repair: 'Починка',
+      teslaBolt: 'Разряд',
+      teslaStorm: 'Шторм',
+      teslaBall: 'Сфера'
+    };
     if (!towerAbilities().includes(kind)) {
-      const name = kind === 'nova' ? 'Импульс' : (kind === 'frost' ? 'Оковы' : 'Починка');
-      const hint = G.towerId === 'start' && kind === 'nova'
-        ? '«Импульс» откроется на максимальном уровне стартовой башни'
-        : `«${name}» недоступна для этой башни`;
+      const name = abilityNames[kind] || kind;
+      let hint = `«${name}» недоступна для этой башни`;
+      if (G.towerId === 'start' && kind === 'nova') {
+        hint = '«Импульс» откроется на максимальном уровне стартовой башни';
+      } else if (G.towerId === 'tesla' && kind === 'teslaStorm') {
+        hint = '«Шторм» откроется на 3-м уровне башни Тесла';
+      } else if (G.towerId === 'tesla' && kind === 'teslaBall') {
+        hint = '«Сфера» откроется на 5-м уровне башни Тесла';
+      }
       showToast(hint, 'warn', 2000);
       Sound.error();
       return;
@@ -4237,10 +4399,91 @@
       return;
     }
 
+    let boltTarget = null;
+    let stormTargets = [];
+    if (kind === 'teslaBolt') {
+      const range = layout.r * 1.55;
+      let bestHp = -Infinity;
+      for (const e of G.enemies) {
+        if (e.dead) continue;
+        if (dist(layout.cx, layout.cy, e.x, e.y) > range + e.radius) continue;
+        if (e.maxHp > bestHp) {
+          bestHp = e.maxHp;
+          boltTarget = e;
+        }
+      }
+      if (!boltTarget) {
+        showToast('Нет цели для «Разряда»', 'info', 1400);
+        return;
+      }
+    } else if (kind === 'teslaStorm' || kind === 'teslaBall') {
+      stormTargets = G.enemies.filter((e) => !e.dead);
+      if (!stormTargets.length) {
+        showToast('Нет врагов для способности', 'info', 1400);
+        return;
+      }
+    }
+
     ability.cd = ability.max;
     Sound.ability(kind);
 
-    if (kind === 'nova') {
+    if (kind === 'teslaBolt') {
+      const origin = towerMuzzle();
+      const points = lightningPath(origin.x, origin.y, boltTarget.x, boltTarget.y, 12, 11);
+      addBeam(points, '#e6d7ff', 0.32, 5.4);
+      addBeam(points, '#ffffff', 0.16, 1.8);
+      addRing(boltTarget.x, boltTarget.y, 3, 48, '#d9c8ff', 0.55, 3);
+      burst(boltTarget.x, boltTarget.y, '#efe5ff', 24, 100, 0.65);
+      G.flash = 0.1;
+      G.flashColor = '#c9b7ff';
+      G.shake = Math.max(G.shake, 6);
+      damageEnemy(boltTarget, (58 + G.wave * 6.5) * towerStats().power, {
+        text: true,
+        color: '#f0e7ff',
+        big: true
+      });
+      Sound.zap();
+    } else if (kind === 'teslaStorm') {
+      const targets = [...stormTargets];
+      for (let i = targets.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [targets[i], targets[j]] = [targets[j], targets[i]];
+      }
+      const chosen = targets.slice(0, 3);
+      const origin = towerMuzzle();
+      for (const target of chosen) {
+        addBeam(lightningPath(origin.x, origin.y, target.x, target.y, 9, 10), '#c9b7ff', 0.3, 3.8);
+        addRing(target.x, target.y, 2, 34, '#b9a4ff', 0.42, 2.2);
+        burst(target.x, target.y, '#cfc1ff', 12, 60, 0.5);
+        target.applySlow(2.4, 0.52);
+        damageEnemy(target, (24 + G.wave * 2.8) * towerStats().power, {
+          text: true,
+          color: '#dcd2ff'
+        });
+      }
+      G.flash = 0.08;
+      G.flashColor = '#c9b7ff';
+      G.shake = Math.max(G.shake, 3.5);
+      Sound.zap();
+    } else if (kind === 'teslaBall') {
+      const angle = rand(0, TAU);
+      const origin = towerMuzzle();
+      G.teslaBalls.push({
+        x: origin.x,
+        y: origin.y,
+        vx: Math.cos(angle) * 92,
+        vy: Math.sin(angle) * 92,
+        life: 6,
+        shootTimer: 0.55,
+        shootInterval: 0.72,
+        radius: 12 * layout.scale,
+        power: towerStats().power,
+        color: '#d8c7ff'
+      });
+      addRing(origin.x, origin.y, 3, 44, '#d8c7ff', 0.5, 2.5);
+      burst(origin.x, origin.y, '#e5d9ff', 20, 80, 0.6);
+      Sound.zap();
+    } else if (kind === 'nova') {
       const radius = layout.r * 1.13;
       const damage = (38 + G.wave * 4.2) * towerStats().power;
       addBeam([{ x: layout.cx, y: layout.cy - 60 * layout.scale }, { x: layout.cx, y: layout.cy - layout.r * 1.05 }], '#9df8ff', 0.35, 6);
@@ -4836,14 +5079,26 @@
   }
 
   function updateAbilityButtons() {
+    const buttons = {
+      nova: dom.abilityNova,
+      frost: dom.abilityFrost,
+      repair: dom.abilityRepair,
+      teslaBolt: dom.abilityTeslaBolt,
+      teslaStorm: dom.abilityTeslaStorm,
+      teslaBall: dom.abilityTeslaBall
+    };
+    const slots = new Set(abilitySlots());
     const unlocked = new Set(towerAbilities());
-    for (const key of ['nova', 'frost', 'repair']) {
-      const btn = key === 'nova' ? dom.abilityNova : (key === 'frost' ? dom.abilityFrost : dom.abilityRepair);
+    const level = towerLevelFor();
+    for (const key of Object.keys(buttons)) {
+      const btn = buttons[key];
+      if (!btn) continue;
       const ability = G.abilities[key];
       const remaining = Math.max(0, ability.cd);
       const ratio = remaining / ability.max;
       const available = unlocked.has(key);
-      btn.hidden = key === 'frost' && !available;
+      const belongs = slots.has(key);
+      btn.hidden = !belongs || (key === 'frost' && !available);
       btn.disabled = !available;
       btn.classList.toggle('is-locked', !available);
       btn.setAttribute('aria-disabled', available ? 'false' : 'true');
@@ -4853,11 +5108,16 @@
       btn.classList.toggle('is-cooling', remaining > 0.05);
       const unavailable = !available || (key === 'repair' && G.hp >= G.maxHp);
       btn.classList.toggle('is-unavailable', unavailable);
+      let lockedTitle = '';
       if (!available && key === 'nova' && G.towerId === 'start') {
-        btn.title = '«Импульс» откроется на максимальном уровне стартовой башни';
-      } else {
-        btn.removeAttribute('title');
+        lockedTitle = '«Импульс» откроется на максимальном уровне стартовой башни';
+      } else if (!available && key === 'teslaStorm' && G.towerId === 'tesla') {
+        lockedTitle = `«Шторм» откроется на ${level < 2 ? '3-м' : 'следующем'} уровне`;
+      } else if (!available && key === 'teslaBall' && G.towerId === 'tesla') {
+        lockedTitle = '«Сфера» откроется на 5-м уровне';
       }
+      if (lockedTitle) btn.title = lockedTitle;
+      else btn.removeAttribute('title');
     }
   }
 
@@ -5523,6 +5783,14 @@
     if (dom.accountExclusiveBadge) {
       dom.accountExclusiveBadge.hidden = !(account.exclusive === 'god');
     }
+    if (dom.accountOwnerPanel) {
+      const canGrant = !!(account.cloud && account.owner);
+      dom.accountOwnerPanel.hidden = !canGrant;
+      if (!canGrant && dom.ownerGrantStatus) {
+        dom.ownerGrantStatus.textContent = '';
+        dom.ownerGrantStatus.classList.remove('is-error', 'is-good');
+      }
+    }
     if (dom.accountDeleteBtn) {
       dom.accountDeleteBtn.hidden = !!account.owner || !!account.cloud;
     }
@@ -5741,6 +6009,78 @@
     location.reload();
   }
 
+  async function grantOwnerMoney() {
+    if (!Cloud.enabled || !AccountAuth.current?.cloud || !AccountAuth.current?.owner) {
+      return;
+    }
+    const amount = Math.floor(Number(dom.ownerGrantAmount?.value));
+    if (!Number.isInteger(amount) || amount < 1 || amount > 1000000) {
+      if (dom.ownerGrantStatus) {
+        dom.ownerGrantStatus.textContent = 'Сумма должна быть от 1 до 1 000 000 монет.';
+        dom.ownerGrantStatus.classList.add('is-error');
+        dom.ownerGrantStatus.classList.remove('is-good');
+      }
+      return;
+    }
+
+    const button = dom.ownerGrantBtn;
+    const wasReady = CloudSync.ready;
+    if (button) button.disabled = true;
+    if (dom.ownerGrantStatus) {
+      dom.ownerGrantStatus.textContent = 'Начисляю...';
+      dom.ownerGrantStatus.classList.remove('is-error', 'is-good');
+    }
+
+    try {
+      if (CloudSync.ready && CloudSync.dirty) {
+        await CloudSync.flush(true);
+        if (CloudSync.dirty) {
+          throw new Error('Сначала нужно завершить облачную синхронизацию.');
+        }
+      }
+      CloudSync.ready = false;
+      clearTimeout(CloudSync.timer);
+      CloudSync.timer = 0;
+
+      const result = await Cloud.ownerAddMoney(amount);
+      try {
+        const profile = await Cloud.ensureProfile();
+        Cloud.profile = profile;
+        clearAccountProfile(AccountAuth.current.id);
+        importSaveToPrefix(profile.save, AccountAuth.prefix);
+        writeCloudMeta(profile);
+        CloudSync.dirty = false;
+        CloudSync.lastSaved = cloudSaveSignature(profile.save);
+      } catch (syncError) {
+        console.warn('Owner grant saved, but profile refresh failed', syncError);
+      }
+      try {
+        sessionStorage.setItem('lastTower.ownerGrant', `Начислено +${result.added} монет. Баланс: ${result.money}.`);
+      } catch { /* storage may be unavailable */ }
+      location.reload();
+    } catch (error) {
+      CloudSync.ready = wasReady;
+      const message = String(error?.message || '');
+      let text = 'Не удалось начислить монеты.';
+      if (/not_owner|42501/i.test(message)) {
+        text = 'Сервер не подтвердил статус основателя.';
+      } else if (/not_authenticated|28000/i.test(message)) {
+        text = 'Сессия истекла. Войди заново.';
+      } else if (/invalid_amount/i.test(message)) {
+        text = 'Сервер отклонил сумму.';
+      } else if (/404|PGRST202|owner_add_money/i.test(message)) {
+        text = 'Серверная функция не установлена. Выполни supabase/schema.sql в SQL Editor.';
+      }
+      if (dom.ownerGrantStatus) {
+        dom.ownerGrantStatus.textContent = text;
+        dom.ownerGrantStatus.classList.add('is-error');
+        dom.ownerGrantStatus.classList.remove('is-good');
+      }
+      if (button) button.disabled = false;
+      Sound.error();
+    }
+  }
+
   function deleteCurrentAccount() {
     const account = AccountAuth.current;
     if (!account || account.owner) return;
@@ -5838,6 +6178,10 @@
     setTowerHint(`«${spec.shortName}»: «${next.name}» куплена. Ядро ${current.hp} → ${next.hp}, мощь ${Math.round(current.power * 100)}% → ${Math.round(next.power * 100)}%.`, 'good');
     if (towerId === 'start' && next.level >= MAX_TOWER_LEVEL) {
       showToast('Максимальный уровень стартовой башни: открыт «Импульс»', '#7dfcc4', 3200);
+    } else if (towerId === 'tesla' && next.level === 2) {
+      showToast('Тесла: открыт «Шторм» — три молнии с замедлением', '#d8c7ff', 3200);
+    } else if (towerId === 'tesla' && next.level === 4) {
+      showToast('Тесла: открыта «Сфера» — шаровая молния', '#d8c7ff', 3200);
     }
   }
 
@@ -5867,10 +6211,11 @@
     return true;
   }
 
-  function buyFinalTower() {
-    const spec = TOWER_SPECS.final;
-    if (isTowerOwned('final')) {
-      selectTower('final');
+  function buyTower(towerId = G.inventoryTowerId) {
+    const spec = TOWER_SPECS[towerId];
+    if (!spec || !spec.unlockCost) return;
+    if (isTowerOwned(towerId)) {
+      selectTower(towerId);
       return;
     }
     if (G.money < spec.unlockCost) {
@@ -5880,19 +6225,19 @@
     }
     G.money = Math.max(0, Math.floor(G.money) - spec.unlockCost);
     Store.set(STORAGE.money, G.money);
-    G.towerOwned.add('final');
+    G.towerOwned.add(towerId);
     const ownedRegular = REGULAR_DEFENDERS.filter((typeId) => isDefenderOwned(typeId));
-    G.towerLoadouts.final = sanitizeLoadout(ownedRegular, spec.slots, BASE_DEFENDERS);
-    G.towerLevels.final = G.towerLevels.final || 0;
+    G.towerLoadouts[towerId] = sanitizeLoadout(ownedRegular, spec.slots, BASE_DEFENDERS);
+    G.towerLevels[towerId] = G.towerLevels[towerId] || 0;
     saveTowerState();
-    G.inventoryTowerId = 'final';
-    selectTower('final');
+    G.inventoryTowerId = towerId;
+    selectTower(towerId);
     syncWallet();
     syncInventoryStats();
     updateUi();
     Sound.ability('repair');
     setTowerHint(`«${spec.name}» куплена. Можно выбрать до ${spec.slots} типов защитников.`, 'good');
-    showToast('Последняя башня куплена', '#7dfcc4', 3000);
+    showToast(`${spec.name} куплена`, '#7dfcc4', 3000);
   }
 
   function setDefenderBuyHint(text, tone = '') {
@@ -6115,14 +6460,22 @@
     const abilityNames = {
       nova: 'Импульс',
       frost: 'Оковы',
-      repair: 'Починка'
+      repair: 'Починка',
+      teslaBolt: 'Разряд',
+      teslaStorm: 'Шторм',
+      teslaBall: 'Сфера'
     };
     if (dom.invTowerAbilities) {
       const unlocked = abilities.map((key) => abilityNames[key]).join(', ');
-      const locked = towerId === 'start' && level < MAX_TOWER_LEVEL
-        ? ' · «Импульс» откроется на максимуме'
-        : '';
-      dom.invTowerAbilities.textContent = `Способности: ${unlocked}${locked}`;
+      let locked = '';
+      if (towerId === 'start' && level < MAX_TOWER_LEVEL) {
+        locked = ' · «Импульс» откроется на максимуме';
+      } else if (towerId === 'tesla') {
+        if (level < 2) locked += ' · «Шторм» на 3-м уровне';
+        if (level < 4) locked += ' · «Сфера» на 5-м уровне';
+      }
+      const passive = towerId === 'tesla' ? 'Пассив: цепная молния. ' : '';
+      dom.invTowerAbilities.textContent = `${passive}Способности: ${unlocked}${locked}`;
     }
 
     if (dom.invTowerPips) {
@@ -6147,6 +6500,13 @@
     if (dom.invTowerCard) dom.invTowerCard.classList.toggle('is-locked', !owned);
 
     if (dom.invTowerUnlock) dom.invTowerUnlock.hidden = owned;
+    if (dom.invTowerUnlockTitle) {
+      dom.invTowerUnlockTitle.textContent = `КУПИТЬ «${spec.shortName.toUpperCase()}»`;
+    }
+    if (dom.invTowerUnlockText) {
+      dom.invTowerUnlockText.textContent = spec.unlockDesc
+        || `Откроет ${spec.slots} типов защитников и все три способности.`;
+    }
     if (dom.invTowerUnlockBtn) {
       dom.invTowerUnlockBtn.disabled = owned || G.money < spec.unlockCost;
       dom.invTowerUnlockBtn.classList.toggle('is-short', !owned && G.money < spec.unlockCost);
@@ -6163,7 +6523,7 @@
         button.classList.add('is-max');
         button.classList.remove('is-short');
       }
-      setTowerHint('Купи «Последнюю» башню, чтобы открыть её улучшения и состав.', '');
+      setTowerHint(`Купи башню «${spec.shortName}», чтобы открыть её улучшения и состав.`, '');
       return;
     }
 
@@ -6576,10 +6936,11 @@
       return;
     }
     if (G.state !== 'prep' && G.state !== 'combat') return;
-    const abilityKey = { KeyQ: 'nova', KeyW: 'frost', KeyE: 'repair' }[e.code];
-    if (abilityKey) {
+    const abilitySlot = { KeyQ: 0, KeyW: 1, KeyE: 2 }[e.code];
+    if (abilitySlot !== undefined) {
       e.preventDefault();
-      useAbility(abilityKey);
+      const abilityKey = abilitySlots()[abilitySlot];
+      if (abilityKey) useAbility(abilityKey);
       return;
     }
     if (e.code === 'Equal' || e.code === 'NumpadAdd') {
@@ -6630,6 +6991,7 @@
       drawSkulls();
       drawEnemies();
       drawProjectiles();
+      drawTeslaBalls();
       drawEffects();
       drawReticle();
       drawFloats();
@@ -7117,6 +7479,32 @@
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+    }
+
+    if (G.towerId === 'tesla') {
+      const pulse = 0.55 + Math.sin(t * 5.5) * 0.18;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(216, 199, 255, ${pulse})`;
+      ctx.lineWidth = Math.max(1, 1.1 * scale);
+      ctx.shadowColor = '#c9b7ff';
+      ctx.shadowBlur = 10 * scale;
+      for (const side of [-1, 1]) {
+        const x = side * 31 * scale;
+        const y = -34 * scale;
+        ctx.fillStyle = 'rgba(224, 210, 255, 0.85)';
+        ctx.beginPath();
+        ctx.arc(x, y, 3.2 * scale, 0, TAU);
+        ctx.fill();
+        const points = lightningPath(x, y, side * 39 * scale, -20 * scale, 5, 5);
+        ctx.beginPath();
+        points.forEach((point, index) => {
+          if (index === 0) ctx.moveTo(point.x, point.y);
+          else ctx.lineTo(point.x, point.y);
+        });
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     ctx.restore();
@@ -8415,6 +8803,47 @@
     ctx.globalAlpha = 1;
   }
 
+  function drawTeslaBalls() {
+    if (!G.teslaBalls.length) return;
+    for (const ball of G.teslaBalls) {
+      const pulse = 1 + Math.sin(G.time * 18 + ball.x * 0.02) * 0.12;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(214, 194, 255, 0.9)';
+      ctx.lineWidth = Math.max(1, 1.6 * layout.scale);
+      ctx.shadowColor = '#d8c7ff';
+      ctx.shadowBlur = 14 * layout.scale;
+      for (let i = 0; i < 3; i++) {
+        const angle = G.time * 3 + i * (TAU / 3);
+        const inner = ball.radius * 1.1;
+        const outer = ball.radius * 2.5 * pulse;
+        const points = lightningPath(
+          ball.x + Math.cos(angle) * inner,
+          ball.y + Math.sin(angle) * inner,
+          ball.x + Math.cos(angle + rand(-0.6, 0.6)) * outer,
+          ball.y + Math.sin(angle + rand(-0.6, 0.6)) * outer,
+          5,
+          4
+        );
+        ctx.beginPath();
+        points.forEach((point, index) => {
+          if (index === 0) ctx.moveTo(point.x, point.y);
+          else ctx.lineTo(point.x, point.y);
+        });
+        ctx.stroke();
+      }
+      const gradient = ctx.createRadialGradient(ball.x, ball.y, 1, ball.x, ball.y, ball.radius * 2.4);
+      gradient.addColorStop(0, 'rgba(255,255,255,0.95)');
+      gradient.addColorStop(0.35, 'rgba(216,199,255,0.8)');
+      gradient.addColorStop(1, 'rgba(137,104,255,0)');
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.radius * 2.4, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function drawFloats() {
     if (!G.floats.length) return;
     ctx.save();
@@ -8621,7 +9050,7 @@
     dom.inventoryClose.addEventListener('click', closeInventory);
     dom.inventoryDoneBtn.addEventListener('click', closeInventory);
     dom.invTowerUpgradeBtn.addEventListener('click', buyTowerUpgrade);
-    if (dom.invTowerUnlockBtn) dom.invTowerUnlockBtn.addEventListener('click', buyFinalTower);
+    if (dom.invTowerUnlockBtn) dom.invTowerUnlockBtn.addEventListener('click', () => buyTower(G.inventoryTowerId));
     if (dom.invTowerSelector) {
       dom.invTowerSelector.addEventListener('click', (e) => {
         const button = e.target.closest('[data-tower]');
@@ -8682,6 +9111,22 @@
     if (dom.accountRegisterForm) dom.accountRegisterForm.addEventListener('submit', handleAccountRegister);
     if (dom.accountLogoutBtn) dom.accountLogoutBtn.addEventListener('click', logoutAccount);
     if (dom.accountDeleteBtn) dom.accountDeleteBtn.addEventListener('click', deleteCurrentAccount);
+    if (dom.ownerGrantBtn) dom.ownerGrantBtn.addEventListener('click', grantOwnerMoney);
+    if (dom.accountOwnerPanel) {
+      dom.accountOwnerPanel.addEventListener('click', (e) => {
+        const preset = e.target.closest('[data-owner-amount]');
+        if (!preset || !dom.ownerGrantAmount) return;
+        dom.ownerGrantAmount.value = preset.dataset.ownerAmount;
+        dom.ownerGrantAmount.focus();
+      });
+    }
+    if (dom.ownerGrantAmount) {
+      dom.ownerGrantAmount.addEventListener('keydown', (e) => {
+        if (e.code !== 'Enter') return;
+        e.preventDefault();
+        grantOwnerMoney();
+      });
+    }
     dom.progressTabs.forEach((btn) => {
       btn.addEventListener('click', () => {
         setProgressTab(btn.dataset.progressTab);
@@ -8744,6 +9189,9 @@
     dom.abilityNova.addEventListener('click', () => useAbility('nova'));
     dom.abilityFrost.addEventListener('click', () => useAbility('frost'));
     dom.abilityRepair.addEventListener('click', () => useAbility('repair'));
+    if (dom.abilityTeslaBolt) dom.abilityTeslaBolt.addEventListener('click', () => useAbility('teslaBolt'));
+    if (dom.abilityTeslaStorm) dom.abilityTeslaStorm.addEventListener('click', () => useAbility('teslaStorm'));
+    if (dom.abilityTeslaBall) dom.abilityTeslaBall.addEventListener('click', () => useAbility('teslaBall'));
 
     document.querySelectorAll('.def-card').forEach((card) => {
       card.addEventListener('click', () => selectDefender(card.dataset.def));
@@ -8865,7 +9313,8 @@
     get towerLoadouts() {
       return {
         start: [...G.towerLoadouts.start],
-        final: [...G.towerLoadouts.final]
+        final: [...G.towerLoadouts.final],
+        tesla: [...G.towerLoadouts.tesla]
       };
     },
     get tower() {
@@ -8879,6 +9328,9 @@
         maxHp: G.maxHp,
         hp: G.hp
       };
+    },
+    get teslaBalls() {
+      return G.teslaBalls.map((ball) => ({ x: ball.x, y: ball.y, life: ball.life }));
     },
     get hp() { return G.hp; },
     get essence() { return G.essence; },
@@ -9026,6 +9478,13 @@
     syncProgressBadge();
     checkDailyAchievements(false);
     updateUi();
+    try {
+      const grantNotice = sessionStorage.getItem('lastTower.ownerGrant');
+      if (grantNotice) {
+        sessionStorage.removeItem('lastTower.ownerGrant');
+        setTimeout(() => showToast(grantNotice, '#7dfcc4', 3500), 500);
+      }
+    } catch { /* storage may be unavailable */ }
     bindEvents();
     checkOrientation();
     requestAnimationFrame(frame);

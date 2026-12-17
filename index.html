@@ -170,6 +170,46 @@
           <span class="ability-name">Починка</span>
           <span class="hotkey" aria-hidden="true">E</span>
         </button>
+
+        <button class="ability ability--tesla-bolt" id="abilityTeslaBolt" data-ability="teslaBolt" type="button" hidden aria-label="Разряд: сильный удар молнией по одной цели">
+          <span class="ability-orb">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m13 2-8 12h6l-1 8 9-13h-6z"/>
+              <circle cx="12" cy="12" r="1.8" class="solid"/>
+            </svg>
+            <span class="ability-cd" aria-hidden="true"></span>
+            <span class="ability-time" aria-hidden="true"></span>
+          </span>
+          <span class="ability-name">Разряд</span>
+          <span class="hotkey" aria-hidden="true">Q</span>
+        </button>
+
+        <button class="ability ability--tesla-storm" id="abilityTeslaStorm" data-ability="teslaStorm" type="button" hidden aria-label="Шторм: три случайных удара молнией с замедлением">
+          <span class="ability-orb">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m13 2-7 10h5l-1 9 8-12h-5z"/>
+              <path d="M4 5 2 8M20 16l2 3M5 19l-2 3" class="thin"/>
+            </svg>
+            <span class="ability-cd" aria-hidden="true"></span>
+            <span class="ability-time" aria-hidden="true"></span>
+          </span>
+          <span class="ability-name">Шторм</span>
+          <span class="hotkey" aria-hidden="true">W</span>
+        </button>
+
+        <button class="ability ability--tesla-ball" id="abilityTeslaBall" data-ability="teslaBall" type="button" hidden aria-label="Сфера: шаровая молния, которая обстреливает врагов и взрывается">
+          <span class="ability-orb">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="7" class="thin"/>
+              <circle cx="12" cy="12" r="2.8" class="solid"/>
+              <path d="M3 12h3M18 12h3M12 3v3M12 18v3M5.5 5.5l2 2M18.5 18.5l-2-2M18.5 5.5l-2 2M5.5 18.5l2-2"/>
+            </svg>
+            <span class="ability-cd" aria-hidden="true"></span>
+            <span class="ability-time" aria-hidden="true"></span>
+          </span>
+          <span class="ability-name">Сфера</span>
+          <span class="hotkey" aria-hidden="true">E</span>
+        </button>
       </div>
 
       <div class="shop-panel">
@@ -550,7 +590,7 @@
             <span class="guide-num">03</span>
             <div>
               <h3>Бей и применяй способности</h3>
-              <p>Тап по врагу — тяжёлый луч башни. Способности — «Импульс», «Оковы» и «Починка»; на клавиатуре это Q, W и E. Защитники выбираются цифрами 1–6. У стартовой башни сначала только «Починка», «Импульс» открывается на максимуме.</p>
+              <p>Тап по врагу — тяжёлый луч башни. Защитники выбираются цифрами 1–6, способности — Q, W и E. У стартовой башни сначала только «Починка», «Импульс» открывается на максимуме. У последней есть «Оковы», а у Теслы — «Разряд», «Шторм» и «Сфера».</p>
             </div>
           </article>
           <article class="guide-item">
@@ -638,6 +678,26 @@
             <div><span>ЛУЧШАЯ ВОЛНА</span><strong id="accountStatBest">0</strong></div>
             <div><span>БАШНЯ</span><strong id="accountStatTower">1 / 5</strong></div>
             <div><span>ДОСТИЖЕНИЯ</span><strong id="accountStatAch">0 / 5</strong></div>
+          </div>
+
+          <div class="account-owner" id="accountOwnerPanel" hidden>
+            <div class="account-owner-head">
+              <strong>КАЗНА ОСНОВАТЕЛЯ</strong>
+              <small>Только серверный аккаунт основателя</small>
+            </div>
+            <div class="account-owner-row">
+              <label class="account-owner-field">
+                <span>СУММА</span>
+                <input id="ownerGrantAmount" type="number" min="1" max="1000000" step="100" value="1000" inputmode="numeric" aria-label="Сколько монет начислить">
+              </label>
+              <button class="account-owner-grant" id="ownerGrantBtn" type="button">НАЧИСЛИТЬ</button>
+            </div>
+            <div class="account-owner-presets">
+              <button type="button" data-owner-amount="1000">+1 000</button>
+              <button type="button" data-owner-amount="10000">+10 000</button>
+              <button type="button" data-owner-amount="100000">+100 000</button>
+            </div>
+            <p class="account-owner-status" id="ownerGrantStatus" aria-live="polite"></p>
           </div>
 
           <p class="account-profile-note" id="accountProfileNote">Прогресс сохраняется автоматически в этом браузере.</p>
@@ -874,7 +934,7 @@
             </div>
 
             <p class="inventory-buy-hint" id="invDefenderHint" aria-live="polite">Выбери до 3 типов для стартовой башни. Банкир и бустер открываются за монеты навсегда.</p>
-            <p class="inventory-note"><span aria-hidden="true">✦</span> Ставь защитников в любом месте арены. В составе стартовой башни — 3 типа, последней — 5. Бог у основателя доступен вне состава. Всего на арене до 15 защитников.</p>
+            <p class="inventory-note"><span aria-hidden="true">✦</span> Ставь защитников в любом месте арены. В составе стартовой башни — 3 типа, последней и Теслы — 5. Бог у основателя доступен вне состава. Всего на арене до 15 защитников.</p>
           </div>
 
           <div class="inventory-view" id="invViewTower" role="tabpanel" aria-labelledby="invTabTower" hidden>
@@ -885,6 +945,10 @@
               </button>
               <button class="inv-tower-choice" type="button" data-tower="final">
                 <span>ПОСЛЕДНЯЯ</span>
+                <small>5 типов</small>
+              </button>
+              <button class="inv-tower-choice" type="button" data-tower="tesla">
+                <span>ТЕСЛА</span>
                 <small>5 типов</small>
               </button>
             </div>
@@ -935,8 +999,8 @@
 
               <div class="tower-unlock" id="invTowerUnlock" hidden>
                 <div>
-                  <strong>КУПИТЬ «ПОСЛЕДНЮЮ»</strong>
-                  <small>Откроет 5 типов защитников и все три способности.</small>
+                  <strong id="invTowerUnlockTitle">КУПИТЬ «ПОСЛЕДНЮЮ»</strong>
+                  <small id="invTowerUnlockText">Откроет 5 типов защитников и все три способности.</small>
                 </div>
                 <button class="tower-buy" id="invTowerUnlockBtn" type="button">КУПИТЬ ЗА 500</button>
               </div>

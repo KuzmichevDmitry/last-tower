@@ -777,6 +777,33 @@ button:focus-visible {
 .ability--repair .ability-orb svg { stroke: #ffe0a5; filter: drop-shadow(0 0 5px rgba(255, 190, 89, 0.6)); }
 .ability--repair .ability-orb::before { border-color: rgba(255, 210, 143, 0.2); }
 
+.ability--tesla-bolt .ability-orb {
+  border-color: rgba(196, 165, 255, 0.5);
+  background: radial-gradient(circle at 50% 32%, rgba(198, 170, 255, 0.32), rgba(15, 9, 30, 0.95) 64%), #0d0819;
+  box-shadow: 0 0 0 3px rgba(4, 10, 15, 0.65), 0 0 24px rgba(176, 140, 255, 0.2), inset 0 0 14px rgba(190, 158, 255, 0.18);
+}
+.ability--tesla-storm .ability-orb {
+  border-color: rgba(166, 145, 255, 0.48);
+  background: radial-gradient(circle at 50% 32%, rgba(160, 136, 255, 0.3), rgba(9, 11, 29, 0.95) 64%), #090a1a;
+  box-shadow: 0 0 0 3px rgba(4, 10, 15, 0.65), 0 0 22px rgba(146, 118, 255, 0.18), inset 0 0 14px rgba(172, 145, 255, 0.16);
+}
+.ability--tesla-ball .ability-orb {
+  border-color: rgba(222, 196, 255, 0.5);
+  background: radial-gradient(circle at 50% 32%, rgba(229, 211, 255, 0.34), rgba(14, 9, 27, 0.95) 64%), #0b0717;
+  box-shadow: 0 0 0 3px rgba(4, 10, 15, 0.65), 0 0 26px rgba(205, 172, 255, 0.2), inset 0 0 16px rgba(220, 194, 255, 0.18);
+}
+.ability--tesla-bolt .ability-orb svg,
+.ability--tesla-storm .ability-orb svg,
+.ability--tesla-ball .ability-orb svg {
+  stroke: #eee4ff;
+  filter: drop-shadow(0 0 6px rgba(190, 154, 255, 0.8));
+}
+.ability--tesla-bolt .ability-orb::before,
+.ability--tesla-storm .ability-orb::before,
+.ability--tesla-ball .ability-orb::before {
+  border-color: rgba(204, 183, 255, 0.28);
+}
+
 .ability-cd {
   position: absolute;
   inset: 0;
@@ -2511,8 +2538,8 @@ button:focus-visible {
 
 .inv-tower-selector {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
   margin-bottom: 7px;
 }
 
@@ -2520,18 +2547,20 @@ button:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
+  gap: 4px;
   min-height: 32px;
-  padding: 5px 8px;
+  padding: 5px 6px;
   border: 1px solid rgba(104, 197, 214, 0.16);
   border-radius: 8px;
   background: rgba(6, 21, 27, 0.58);
   color: #8bb6c1;
-  font-size: 6.5px;
+  font-size: 6px;
   font-weight: 900;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-align: left;
 }
+
+.inv-tower-choice span { white-space: nowrap; }
 
 .inv-tower-choice small {
   color: #b7975e;
@@ -4563,6 +4592,120 @@ button:focus-visible {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+
+.account-owner {
+  width: 100%;
+  margin-top: 12px;
+  padding: 9px;
+  border: 1px solid rgba(255, 207, 118, 0.24);
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 15% 0%, rgba(255, 198, 92, 0.12), transparent 55%),
+    rgba(18, 22, 15, 0.58);
+}
+
+.account-owner-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.account-owner-head strong {
+  color: #ffd583;
+  font-size: 7px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+.account-owner-head small {
+  color: #8a8068;
+  font-size: 6px;
+  line-height: 1.3;
+  text-align: right;
+}
+
+.account-owner-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.account-owner-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.account-owner-field span {
+  color: #7d735f;
+  font-size: 5.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.account-owner-field input {
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 7px;
+  border: 1px solid rgba(255, 207, 118, 0.24);
+  border-radius: 7px;
+  background: rgba(6, 10, 9, 0.72);
+  color: #ffe3a2;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-owner-grant {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 207, 118, 0.4);
+  border-radius: 7px;
+  background: linear-gradient(180deg, rgba(133, 93, 27, 0.8), rgba(68, 44, 12, 0.85));
+  color: #ffe3a2;
+  font-family: inherit;
+  font-size: 6.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.account-owner-grant:disabled {
+  opacity: 0.55;
+}
+
+.account-owner-presets {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.account-owner-presets button {
+  flex: 1;
+  min-height: 24px;
+  border: 1px solid rgba(255, 207, 118, 0.16);
+  border-radius: 6px;
+  background: rgba(43, 33, 16, 0.42);
+  color: #cdb47d;
+  font-family: inherit;
+  font-size: 6px;
+  font-weight: 800;
+}
+
+.account-owner-status {
+  min-height: 1.3em;
+  margin: 6px 0 0;
+  color: #8cbf9f;
+  font-size: 6.5px;
+  line-height: 1.35;
+}
+
+.account-owner-status.is-error { color: #ff9bab; }
 
 .account-profile-note {
   margin: 13px 0 0;
